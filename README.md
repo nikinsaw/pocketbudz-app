@@ -1,97 +1,155 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# PocketBudz
 
-# Getting Started
+A React Native budgeting app. You can use it on your own (all data stays on the phone) or with your family in **Household mode** (shared budget, synced through the PocketBudz server).
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
+The repository has two parts:
 
-## Step 1: Start Metro
+| Folder | What it is |
+|---|---|
+| `/` (root) | The mobile app (React Native, Android-first) |
+| `backend/` | The server for sign-in, Household mode and AI features (Fastify + Prisma + Postgres) |
 
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
+**You only need the backend for sign-in, Household mode and AI features** (Quick Add, bill scanning, Ask Spending). The solo budget works without it.
 
-To start the Metro dev server, run the following command from the root of your React Native project:
+---
 
-```sh
-# Using npm
-npm start
+## 1. Install the tools (one time)
 
-# OR using Yarn
-yarn start
-```
+| Tool | Version | Needed for |
+|---|---|---|
+| [Node.js](https://nodejs.org) | 22.11 or newer | Everything |
+| [Android Studio](https://developer.android.com/studio) (Android SDK + an emulator) and JDK 17 | — | Running the app on Android |
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | — | The backend's database |
 
-## Step 2: Build and run your app
+Follow React Native's [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide (pick your OS and **Android**) to install Android Studio, the SDK and JDK, and set `ANDROID_HOME`.
 
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
+---
 
-### Android
-
-```sh
-# Using npm
-npm run android
-
-# OR using Yarn
-yarn android
-```
-
-### iOS
-
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
-
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
+## 2. Run the app (solo mode)
 
 ```sh
-bundle install
+git clone https://github.com/nikinsaw/pocketbudz-app.git
+cd pocketbudz-app
+npm install
+cp .env.example .env
 ```
 
-Then, and every time you update your native dependencies, run:
+Start an Android emulator (Android Studio → Device Manager → ▶), then:
 
 ```sh
-bundle exec pod install
+npm start          # terminal 1: Metro bundler
+npm run android    # terminal 2: builds and installs the app
 ```
 
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
+The app opens on the emulator. You can now use the solo budget. Sign-in and AI features need step 3.
+
+> Changed `.env`? Restart Metro with `npm start -- --reset-cache` so the new values are picked up.
+
+---
+
+## 3. Run the backend (sign-in, Household mode, AI)
+
+### 3a. Start the database and server
 
 ```sh
-# Using npm
-npm run ios
-
-# OR using Yarn
-yarn ios
+cd backend
+npm install
+cp .env.example .env
+docker compose up -d          # starts Postgres on localhost:5432
 ```
 
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
+Open `backend/.env` and set:
 
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | Leave as is (matches `docker-compose.yml`) |
+| `JWT_SECRET` | Any 32+ random characters. Generate one: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
+| `GOOGLE_CLIENT_ID` | Your Google **Web** client ID (see 3b) |
+| `GEMINI_API_KEY` | Optional. A key from [Google AI Studio](https://aistudio.google.com/apikey). Without it, AI features show as unavailable |
 
-## Step 3: Modify your app
+Then create the tables and start the server:
 
-Now that you have successfully run the app, let's make changes!
+```sh
+npx prisma migrate dev        # creates the tables (re-run after pulling new migrations)
+npm run dev                   # server on http://localhost:3000, reloads on changes
+```
 
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
+Check it is running: open http://localhost:3000/health → `{"status":"ok"}`.
 
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
+### 3b. Set up Google sign-in (one time)
 
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
+In [Google Cloud Console](https://console.cloud.google.com/apis/credentials) → **APIs & Services → Credentials**, create two OAuth client IDs in the same project:
 
-## Congratulations! :tada:
+1. **Web application** client. Copy its client ID. It goes in **both** `.env` files:
+   - root `.env` → `GOOGLE_WEB_CLIENT_ID`
+   - `backend/.env` → `GOOGLE_CLIENT_ID`
+2. **Android** client, with package name `com.pocketbudz` and the SHA-1 of the debug key. Get the SHA-1 with:
 
-You've successfully run and modified your React Native App. :partying_face:
+   ```sh
+   cd android
+   ./gradlew signingReport      # Windows: gradlew signingReport
+   ```
 
-### Now what?
+   Use the `SHA1` shown under `Variant: debug`. You don't copy this client's ID anywhere; it only needs to exist.
 
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
+### 3c. Point the app at the backend
 
-# Troubleshooting
+In the root `.env`:
 
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
+```sh
+GOOGLE_WEB_CLIENT_ID=<your web client ID>.apps.googleusercontent.com
+API_BASE_URL=http://10.0.2.2:3000
+```
 
-# Learn More
+- **Android emulator:** keep `http://10.0.2.2:3000` (the emulator's address for your computer).
+- **Real phone on the same Wi-Fi:** use your computer's LAN IP, e.g. `http://192.168.1.20:3000`.
 
-To learn more about React Native, take a look at the following resources:
+Restart Metro (`npm start -- --reset-cache`) and reload the app. You can now sign in with Google.
 
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+---
+
+## Everyday commands
+
+| Where | Command | What it does |
+|---|---|---|
+| root | `npm start` | Start Metro |
+| root | `npm run android` | Build and run on Android |
+| root | `npm test` | App tests (Jest) |
+| root | `npm run lint` | Lint |
+| `backend/` | `docker compose up -d` / `docker compose down` | Start / stop the database |
+| `backend/` | `npm run dev` | Start the server with auto-reload |
+| `backend/` | `npm test` | Backend tests (see below) |
+| `backend/` | `npm run typecheck` | TypeScript check |
+
+### Backend tests
+
+The tests use a separate database, `pocketbudz_test`. Create it once (with Docker running), then apply the migrations to it:
+
+```sh
+cd backend
+docker compose exec db createdb -U pocketbudz pocketbudz_test
+DATABASE_URL=postgresql://pocketbudz:pocketbudz@localhost:5432/pocketbudz_test npx prisma migrate deploy
+npm test
+```
+
+On Windows PowerShell, set the variable first: `$env:DATABASE_URL="postgresql://pocketbudz:pocketbudz@localhost:5432/pocketbudz_test"; npx prisma migrate deploy`.
+
+---
+
+## Troubleshooting
+
+- **`Unable to resolve module @env`, or `.env` changes not showing up** — restart Metro with `npm start -- --reset-cache`. Also check that the root `.env` exists (`cp .env.example .env`).
+- **Google sign-in fails with `DEVELOPER_ERROR`** — the Android OAuth client's SHA-1 or package name doesn't match (see 3b), or `GOOGLE_WEB_CLIENT_ID` is not the **Web** client ID.
+- **Sign-in or AI says it can't reach the server** — check the backend is running (`/health`), and that `API_BASE_URL` matches your setup (emulator vs real phone). A real phone must be on the same network, and your firewall must allow port 3000.
+- **Backend exits with `JWT_SECRET must be at least 32 characters`** — set `JWT_SECRET` in `backend/.env`.
+- **Backend can't connect to the database** — run `docker compose up -d` in `backend/` and check that nothing else is using port 5432.
+- **Android build fails** — run `cd android && ./gradlew clean`, then `npm run android` again. Check your setup against the [React Native environment guide](https://reactnative.dev/docs/set-up-your-environment).
+
+## iOS
+
+iOS is not set up or tested yet (Google sign-in has no iOS configuration). To try it on a Mac: `bundle install`, `cd ios && bundle exec pod install`, then `npm run ios`.
+
+## Deploying
+
+- Backend to Google Cloud (Cloud Run + Cloud SQL): see [backend/DEPLOY.md](backend/DEPLOY.md).
+- Release builds need `API_BASE_URL` to use `https://` (Android blocks plain `http` in release builds).
