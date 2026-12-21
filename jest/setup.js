@@ -65,3 +65,30 @@ jest.mock('@react-native-google-signin/google-signin', () => ({
   },
   isErrorWithCode: jest.fn(() => false),
 }));
+
+// Speech-to-text (voice quick add) - no native recogniser under Jest. Tests
+// drive it through __recognizer: its spy methods, and the callbacks the
+// screen registered (__recognizer.callbacks.onResult([...]) etc).
+jest.mock('react-native-nitro-speech', () => {
+  const recognizer = {
+    startListening: jest.fn(),
+    stopListening: jest.fn(),
+    callbacks: null,
+  };
+  return {
+    SpeechRecognitionError: {
+      Unknown: 0,
+      LocaleNotSupported: 1,
+      RecognitionTaskFailed: 2,
+      IosSpeechPermissionNotDetermined: 3,
+      SessionStartFailed: 4,
+      OnDeviceNotSupported: 5,
+      OnDeviceModelNotInstalled: 6,
+    },
+    useRecognizer: (callbacks) => {
+      recognizer.callbacks = callbacks;
+      return recognizer;
+    },
+    __recognizer: recognizer,
+  };
+});

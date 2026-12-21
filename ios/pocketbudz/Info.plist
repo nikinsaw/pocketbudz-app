@@ -35,6 +35,10 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>PocketBudz uses your camera to scan bills and invoices so it can extract transactions automatically.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>PocketBudz uses the microphone so you can add spending by speaking.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>PocketBudz turns what you say into a transaction, e.g. "450 for groceries at DMart".</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string></string>
 	<key>UILaunchStoryboardName</key>
