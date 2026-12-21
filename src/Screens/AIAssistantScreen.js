@@ -11,8 +11,8 @@ import {
   errorCodes,
 } from '@react-native-documents/picker';
 import { launchCamera } from 'react-native-image-picker';
+import LinearGradient from 'react-native-linear-gradient';
 import CustomHeader from '../Components/Common/CustomHeader';
-import BaseCard from '../Components/Common/BaseCard';
 import BaseButton from '../Components/Common/BaseButton';
 import { useTheme } from '../theme/ThemeContext';
 import { parseTransactionFromPrompt } from '../services/aiTransactionParser';
@@ -20,6 +20,7 @@ import { parseTransactionsFromFile } from '../services/aiDocumentImport';
 import { dataActions } from '../services/householdApp';
 import AiSignInCard from '../Components/Household/AiSignInCard';
 import { describeHouseholdError } from '../utils/householdErrors';
+import useVoiceInput from '../hooks/useVoiceInput';
 
 // .flat() because DocumentType.csv is a 2-element array on Android (both
 // "text/csv" and "text/comma-separated-values" mime variants) but a single
@@ -31,7 +32,13 @@ const IMPORT_FILE_TYPES = [
   DocumentType.pdf,
 ].flat();
 
-function AIAssistantScreen() {
+// Tap one to fill the box: shows what kind of sentence the AI understands.
+const EXAMPLES = ['₹500 groceries yesterday', 'Paid 120 for chai', 'Uber 340 today'];
+
+// route.params.startWith === 'camera' opens the camera straight away (Ask
+// Spending's 📷 button). The tab bar's + opens the screen as it is, so the
+// person can type, speak or pick another way to add.
+function AIAssistantScreen({ route }) {
   const { colors } = useTheme();
   const styles = getStyles(colors);
   const dispatch = useDispatch();
@@ -184,13 +191,23 @@ function AIAssistantScreen() {
     });
   };
 
-  // Tapping the tab bar's + button lands here — jump straight into the
-  // camera instead of making the user tap "Scan a bill" again. Runs once
-  // per visit (a fresh push of this screen), not on every re-render.
+  const startWith = route?.params?.startWith;
   useEffect(() => {
-    handleScanBill();
+    if (startWith === 'camera') {
+      handleScanBill();
+    }
+    // Once per visit (a fresh push of this screen), not on every re-render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // What was heard goes into the box rather than straight to the AI, so the
+  // person can fix a misheard word before tapping Add.
+  const voice = useVoiceInput({ onFinal: (text) => setEntryText(text) });
+  useEffect(() => {
+    if (voice.listening && voice.transcript) {
+      setEntryText(voice.transcript);
+    }
+  }, [voice.listening, voice.transcript]);
 
   const toggleCandidate = (index) => {
     setImportCandidates((prev) =>
@@ -236,6 +253,51 @@ function AIAssistantScreen() {
 
   const selectedCount = importCandidates.filter((c) => c.selected).length;
 
+  const busy = entryStatus === 'loading';
+  const importBusy = importStatus === 'loading';
+  const canAdd = !!entryText.trim() && !busy && !voice.listening;
+
+  const handleMicPress = () => {
+    if (voice.listening) {
+      voice.stop();
+    } else {
+      setEntryError('');
+      voice.start();
+    }
+  };
+
+  const handleAddAnother = () => {
+    setAddedTransaction(null);
+    setEntryStatus('idle');
+  };
+
+  const moreWays = [
+    {
+      key: 'scan',
+      glyph: '📷',
+      label: importBusy && importSource === 'camera' ? 'Reading…' : 'Scan a bill',
+      hint: 'Receipt photo',
+      onPress: handleScanBill,
+      disabled: importBusy,
+    },
+    {
+      key: 'file',
+      glyph: '📄',
+      label: importBusy && importSource === 'file' ? 'Reading…' : 'Choose file',
+      hint: 'CSV, PDF, image',
+      onPress: handlePickFile,
+      disabled: importBusy,
+    },
+    {
+      key: 'manual',
+      glyph: '✍️',
+      label: 'Enter manually',
+      hint: 'Fill in a form',
+      onPress: () => navigation.navigate('ManageTransaction'),
+      disabled: false,
+    },
+  ];
+
   return (
     <View style={styles.screen}>
       <CustomHeader title="Quick Add" leftAction="close" />
@@ -247,8 +309,44 @@ function AIAssistantScreen() {
         extraScrollHeight={20}
       >
         <AiSignInCard />
-        <Text style={styles.sectionTitle}>Quick add via text</Text>
-          <BaseCard style={styles.card}>
+
+        <Text style={styles.heading}>What did you spend?</Text>
+        <Text style={styles.subheading}>Type it or say it. We’ll fill in the details.</Text>
+
+        {addedTransaction ? (
+          <View style={styles.successCard}>
+            <View style={styles.successRow}>
+              <View style={styles.successIcon}>
+                <Text style={styles.successGlyph}>✓</Text>
+              </View>
+              <View style={styles.flex}>
+                <Text style={styles.successTitle}>
+                  Added ₹{addedTransaction.amount} to {addedTransaction.category}
+                </Text>
+                <Text style={styles.successMeta}>
+                  {addedTransaction.merchant} · {addedTransaction.date}
+                </Text>
+              </View>
+            </View>
+            <View style={styles.successActions}>
+              <Pressable
+                onPress={handleAddAnother}
+                style={[styles.pill, styles.pillOutline]}
+                accessibilityRole="button"
+              >
+                <Text style={styles.pillOutlineLabel}>Add another</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => navigation.goBack()}
+                style={[styles.pill, styles.pillFilled]}
+                accessibilityRole="button"
+              >
+                <Text style={styles.pillFilledLabel}>Done</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : (
+          <View style={[styles.composer, voice.listening && styles.composerListening]}>
             <TextInput
               value={entryText}
               onChangeText={setEntryText}
@@ -256,120 +354,142 @@ function AIAssistantScreen() {
               placeholderTextColor={colors.textMuted}
               style={styles.input}
               multiline
+              editable={!voice.listening}
             />
-            <BaseButton
-              onPress={handleQuickAdd}
-              disabled={entryStatus === 'loading'}
-              style={styles.button}
-            >
-              <Text style={styles.buttonLabel}>
-                {entryStatus === 'loading' ? 'Adding…' : 'Add'}
-              </Text>
-            </BaseButton>
 
-            {entryError ? <Text style={styles.errorText}>{entryError}</Text> : null}
-            {addedTransaction ? (
-              <>
-                <Text style={styles.answerText}>
-                  Added: {addedTransaction.merchant} · ₹{addedTransaction.amount} ·{' '}
-                  {addedTransaction.category} · {addedTransaction.date}
+            {voice.listening ? (
+              <Text style={styles.listeningText}>🎙️ Listening… tap ■ when you’re done</Text>
+            ) : null}
+
+            <View style={styles.composerActions}>
+              <Pressable
+                onPress={handleMicPress}
+                disabled={busy}
+                style={[styles.micButton, voice.listening && styles.micButtonActive]}
+                accessibilityRole="button"
+                accessibilityLabel={voice.listening ? 'Stop listening' : 'Add by voice'}
+              >
+                <Text style={[styles.micGlyph, voice.listening && styles.micGlyphActive]}>
+                  {voice.listening ? '■' : '🎤'}
                 </Text>
-                <BaseButton
-                  onPress={() => navigation.goBack()}
-                  style={styles.doneButton}
-                >
-                  <Text style={styles.buttonLabel}>Done</Text>
-                </BaseButton>
-              </>
-            ) : null}
-          </BaseCard>
-
-          <View style={styles.spacer} />
-
-          <Text style={styles.sectionTitle}>Scan or import a bill</Text>
-          <BaseCard style={styles.card}>
-            <Text style={styles.helperText}>
-              The camera opens automatically — cancel it to add via text instead, choose
-              a bank/UPI statement (CSV), a receipt photo, or a PDF. Extracted transactions
-              are shown for review before anything is added.
-            </Text>
-
-            {importStatus !== 'review' ? (
-              <View style={styles.importButtonRow}>
-                <BaseButton
-                  onPress={handleScanBill}
-                  disabled={importStatus === 'loading'}
-                  style={styles.button}
-                >
-                  <Text style={styles.buttonLabel}>
-                    {importStatus === 'loading' && importSource === 'camera' ? 'Reading…' : 'Scan a bill'}
-                  </Text>
-                </BaseButton>
-                <BaseButton
-                  onPress={handlePickFile}
-                  disabled={importStatus === 'loading'}
-                  style={styles.buttonSecondary}
-                >
-                  <Text style={styles.buttonSecondaryLabel}>
-                    {importStatus === 'loading' && importSource === 'file' ? 'Reading…' : 'Choose file'}
-                  </Text>
-                </BaseButton>
-              </View>
-            ) : null}
-
-            {importStatus === 'error' && importError ? (
-              <Text style={styles.errorText}>{importError}</Text>
-            ) : null}
-
-            {importStatus === 'success' ? (
-              <Text style={styles.answerText}>
-                Added {importedCount} transaction{importedCount === 1 ? '' : 's'}.
+              </Pressable>
+              <Text style={styles.composerHint} numberOfLines={2}>
+                {voice.listening ? '' : 'Say something like “450 for groceries at DMart yesterday”'}
               </Text>
-            ) : null}
+              <Pressable
+                onPress={handleQuickAdd}
+                disabled={!canAdd}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !canAdd }}
+                style={!canAdd && styles.dimmed}
+              >
+                <LinearGradient
+                  colors={[colors.gradientStart, colors.gradientEnd]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.addButton}
+                >
+                  <Text style={styles.addLabel}>{busy ? 'Adding…' : 'Add'}</Text>
+                </LinearGradient>
+              </Pressable>
+            </View>
+          </View>
+        )}
 
-            {importStatus === 'review' ? (
-              <View style={styles.reviewList}>
-                {importCandidates.map((candidate, index) => (
-                  <Pressable
-                    key={`${candidate.merchant}-${candidate.date}-${index}`}
-                    onPress={() => toggleCandidate(index)}
-                    style={[styles.reviewRow, !candidate.selected && styles.reviewRowUnselected]}
-                  >
-                    <Text style={styles.reviewCheck}>{candidate.selected ? '☑' : '☐'}</Text>
-                    <View style={styles.reviewDetails}>
-                      <Text style={styles.reviewMerchant}>{candidate.merchant}</Text>
-                      <Text style={styles.reviewMeta}>
-                        {candidate.category} · {candidate.date}
-                      </Text>
-                    </View>
-                    <Text style={styles.reviewAmount}>₹{candidate.amount}</Text>
-                    <Pressable
-                      onPress={() => handleEditCandidate(index)}
-                      hitSlop={10}
-                      style={styles.reviewEditButton}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Edit ${candidate.merchant}`}
-                    >
-                      <Text style={styles.reviewEditGlyph}>✏️</Text>
-                    </Pressable>
-                  </Pressable>
-                ))}
+        {voice.error ? <Text style={styles.errorText}>{voice.error}</Text> : null}
+        {entryError ? <Text style={styles.errorText}>{entryError}</Text> : null}
 
-                <View style={styles.reviewActions}>
-                  <BaseButton onPress={handleCancelImport} style={styles.buttonSecondary}>
-                    <Text style={styles.buttonSecondaryLabel}>Cancel</Text>
-                  </BaseButton>
-                  <BaseButton
-                    onPress={handleConfirmImport}
-                    disabled={selectedCount === 0}
-                    style={[styles.button, selectedCount === 0 && styles.buttonDisabled]}
-                  >
-                    <Text style={styles.buttonLabel}>Add {selectedCount} selected</Text>
-                  </BaseButton>
-                </View>
+        {!addedTransaction && !entryText ? (
+          <View style={styles.chips}>
+            {EXAMPLES.map((example) => (
+              <Pressable
+                key={example}
+                onPress={() => setEntryText(example)}
+                style={styles.chip}
+                accessibilityRole="button"
+              >
+                <Text style={styles.chipText}>{example}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+
+        <Text style={styles.sectionTitle}>More ways to add</Text>
+        <View style={styles.tiles}>
+          {moreWays.map((way) => (
+            <Pressable
+              key={way.key}
+              onPress={way.onPress}
+              disabled={way.disabled}
+              style={[styles.tile, way.disabled && styles.dimmed]}
+              accessibilityRole="button"
+            >
+              <View style={styles.tileIcon}>
+                <Text style={styles.tileGlyph}>{way.glyph}</Text>
               </View>
-            ) : null}
-          </BaseCard>
+              <Text style={styles.tileLabel}>{way.label}</Text>
+              <Text style={styles.tileHint}>{way.hint}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        {importStatus === 'error' && importError ? (
+          <Text style={styles.errorText}>{importError}</Text>
+        ) : null}
+
+        {importStatus === 'success' ? (
+          <Text style={styles.successInline}>
+            ✓ Added {importedCount} transaction{importedCount === 1 ? '' : 's'}.
+          </Text>
+        ) : null}
+
+        {importStatus === 'review' ? (
+          <View style={styles.reviewCard}>
+            <Text style={styles.reviewTitle}>
+              Found {importCandidates.length} transactions. Untick any you don’t want.
+            </Text>
+            {importCandidates.map((candidate, index) => (
+              <Pressable
+                key={`${candidate.merchant}-${candidate.date}-${index}`}
+                onPress={() => toggleCandidate(index)}
+                style={[styles.reviewRow, !candidate.selected && styles.reviewRowUnselected]}
+              >
+                <View style={[styles.checkbox, candidate.selected && styles.checkboxOn]}>
+                  {candidate.selected ? <Text style={styles.checkboxTick}>✓</Text> : null}
+                </View>
+                <View style={styles.flex}>
+                  <Text style={styles.reviewMerchant}>{candidate.merchant}</Text>
+                  <Text style={styles.reviewMeta}>
+                    {candidate.category} · {candidate.date}
+                  </Text>
+                </View>
+                <Text style={styles.reviewAmount}>₹{candidate.amount}</Text>
+                <Pressable
+                  onPress={() => handleEditCandidate(index)}
+                  hitSlop={10}
+                  style={styles.reviewEditButton}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Edit ${candidate.merchant}`}
+                >
+                  <Text style={styles.reviewEditGlyph}>✏️</Text>
+                </Pressable>
+              </Pressable>
+            ))}
+
+            <View style={styles.reviewActions}>
+              <BaseButton onPress={handleCancelImport} style={[styles.pill, styles.pillOutline]}>
+                <Text style={styles.pillOutlineLabel}>Cancel</Text>
+              </BaseButton>
+              <BaseButton
+                onPress={handleConfirmImport}
+                disabled={selectedCount === 0}
+                style={[styles.pill, styles.pillFilled, selectedCount === 0 && styles.dimmed]}
+              >
+                <Text style={styles.pillFilledLabel}>Add {selectedCount} selected</Text>
+              </BaseButton>
+            </View>
+          </View>
+        ) : null}
       </KeyboardAwareScrollView>
     </View>
   );
@@ -383,91 +503,241 @@ const getStyles = (colors) =>
     },
     content: {
       paddingHorizontal: 20,
-      paddingTop: 20,
+      paddingTop: 12,
       paddingBottom: 40,
     },
-    sectionTitle: {
-      color: colors.text,
-      fontSize: 18,
-      fontWeight: '800',
-      marginBottom: 12,
+    flex: {
+      flex: 1,
     },
-    card: {
-      marginBottom: 8,
+    heading: {
+      color: colors.text,
+      fontSize: 24,
+      fontWeight: '800',
+    },
+    subheading: {
+      color: colors.textMuted,
+      fontSize: 14,
+      marginTop: 4,
+      marginBottom: 16,
+    },
+    composer: {
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+      borderRadius: 20,
+      padding: 14,
+    },
+    composerListening: {
+      borderColor: colors.gradientStart,
     },
     input: {
       color: colors.text,
-      fontSize: 15,
-      minHeight: 44,
+      fontSize: 17,
+      minHeight: 64,
       textAlignVertical: 'top',
-      backgroundColor: colors.background,
-      borderRadius: 12,
-      padding: 12,
-      marginBottom: 12,
+      padding: 0,
     },
-    helperText: {
-      color: colors.textMuted,
+    listeningText: {
+      color: colors.gradientStart,
       fontSize: 13,
-      lineHeight: 18,
-      marginBottom: 12,
+      fontWeight: '700',
+      marginTop: 8,
     },
-    importButtonRow: {
+    composerActions: {
       flexDirection: 'row',
-      gap: 10,
-    },
-    button: {
-      alignSelf: 'flex-start',
-      backgroundColor: colors.gradientStart,
-      borderRadius: 12,
-      paddingVertical: 10,
-      paddingHorizontal: 20,
-    },
-    buttonDisabled: {
-      opacity: 0.5,
-    },
-    doneButton: {
-      alignSelf: 'stretch',
-      backgroundColor: colors.gradientStart,
-      borderRadius: 12,
-      paddingVertical: 12,
       alignItems: 'center',
-      marginTop: 16,
+      gap: 12,
+      marginTop: 12,
     },
-    buttonLabel: {
+    micButton: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: colors.successTint,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    micButtonActive: {
+      backgroundColor: colors.gradientStart,
+    },
+    micGlyph: {
+      fontSize: 20,
+    },
+    micGlyphActive: {
       color: colors.white,
-      fontSize: 14,
-      fontWeight: '700',
+      fontSize: 16,
     },
-    buttonSecondary: {
-      alignSelf: 'flex-start',
-      backgroundColor: 'transparent',
-      borderWidth: 1,
-      borderColor: colors.cardBorder,
-      borderRadius: 12,
-      paddingVertical: 10,
-      paddingHorizontal: 20,
-    },
-    buttonSecondaryLabel: {
+    composerHint: {
+      flex: 1,
       color: colors.textMuted,
-      fontSize: 14,
-      fontWeight: '700',
+      fontSize: 12,
+      lineHeight: 16,
+    },
+    addButton: {
+      borderRadius: 24,
+      paddingVertical: 12,
+      paddingHorizontal: 24,
+    },
+    addLabel: {
+      color: colors.white,
+      fontSize: 15,
+      fontWeight: '800',
+    },
+    dimmed: {
+      opacity: 0.5,
     },
     errorText: {
       color: colors.dining,
       fontSize: 13,
+      marginTop: 10,
+    },
+    chips: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
       marginTop: 12,
     },
-    answerText: {
+    chip: {
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+      borderRadius: 16,
+      paddingVertical: 7,
+      paddingHorizontal: 12,
+    },
+    chipText: {
+      color: colors.text,
+      fontSize: 13,
+    },
+    successCard: {
+      backgroundColor: colors.successTint,
+      borderWidth: 1,
+      borderColor: colors.gradientStart,
+      borderRadius: 20,
+      padding: 16,
+    },
+    successRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    successIcon: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: colors.successIconBg,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: 12,
+    },
+    successGlyph: {
+      color: colors.white,
+      fontSize: 18,
+      fontWeight: '800',
+    },
+    successTitle: {
+      color: colors.text,
+      fontSize: 15,
+      fontWeight: '800',
+    },
+    successMeta: {
+      color: colors.textMuted,
+      fontSize: 13,
+      marginTop: 2,
+    },
+    successActions: {
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
+      gap: 8,
+      marginTop: 14,
+    },
+    successInline: {
+      color: colors.gradientStart,
+      fontSize: 14,
+      fontWeight: '700',
+      marginTop: 12,
+    },
+    pill: {
+      borderRadius: 18,
+      paddingVertical: 9,
+      paddingHorizontal: 18,
+    },
+    pillFilled: {
+      backgroundColor: colors.gradientStart,
+    },
+    pillFilledLabel: {
+      color: colors.white,
+      fontSize: 14,
+      fontWeight: '700',
+    },
+    pillOutline: {
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+    },
+    pillOutlineLabel: {
       color: colors.text,
       fontSize: 14,
-      lineHeight: 20,
-      marginTop: 12,
+      fontWeight: '700',
     },
-    spacer: {
-      height: 28,
+    sectionTitle: {
+      color: colors.textMuted,
+      fontSize: 12,
+      fontWeight: '700',
+      letterSpacing: 0.8,
+      textTransform: 'uppercase',
+      marginTop: 28,
+      marginBottom: 10,
     },
-    reviewList: {
-      marginTop: 4,
+    tiles: {
+      flexDirection: 'row',
+      gap: 10,
+    },
+    tile: {
+      flex: 1,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+      borderRadius: 16,
+      paddingVertical: 14,
+      paddingHorizontal: 10,
+      alignItems: 'center',
+    },
+    tileIcon: {
+      width: 44,
+      height: 44,
+      borderRadius: 14,
+      backgroundColor: colors.trackDark,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 8,
+    },
+    tileGlyph: {
+      fontSize: 20,
+    },
+    tileLabel: {
+      color: colors.text,
+      fontSize: 13,
+      fontWeight: '700',
+      textAlign: 'center',
+    },
+    tileHint: {
+      color: colors.textMuted,
+      fontSize: 11,
+      marginTop: 2,
+      textAlign: 'center',
+    },
+    reviewCard: {
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.cardBorder,
+      borderRadius: 20,
+      padding: 14,
+      marginTop: 16,
+    },
+    reviewTitle: {
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: '700',
+      marginBottom: 6,
     },
     reviewRow: {
       flexDirection: 'row',
@@ -479,14 +749,24 @@ const getStyles = (colors) =>
     reviewRowUnselected: {
       opacity: 0.4,
     },
-    reviewCheck: {
-      fontSize: 18,
-      color: colors.teal,
+    checkbox: {
+      width: 22,
+      height: 22,
+      borderRadius: 6,
+      borderWidth: 2,
+      borderColor: colors.cardBorder,
+      alignItems: 'center',
+      justifyContent: 'center',
       marginRight: 12,
-      width: 20,
     },
-    reviewDetails: {
-      flex: 1,
+    checkboxOn: {
+      backgroundColor: colors.gradientStart,
+      borderColor: colors.gradientStart,
+    },
+    checkboxTick: {
+      color: colors.white,
+      fontSize: 13,
+      fontWeight: '800',
     },
     reviewMerchant: {
       color: colors.text,
@@ -512,7 +792,8 @@ const getStyles = (colors) =>
     },
     reviewActions: {
       flexDirection: 'row',
-      justifyContent: 'space-between',
+      justifyContent: 'flex-end',
+      gap: 8,
       marginTop: 16,
     },
   });

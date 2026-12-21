@@ -33,6 +33,7 @@
     "react-native-linear-gradient": "^2.8.3",
     "react-native-mmkv": "^4.3.2",
     "react-native-nitro-modules": "^0.35.9",
+    "react-native-nitro-speech": "^0.4.10",
     "react-native-reanimated": "^4.5.3",
     "react-native-safe-area-context": "^5.8.1",
     "react-native-screens": "^4.26.2",

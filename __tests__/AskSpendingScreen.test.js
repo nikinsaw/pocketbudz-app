@@ -150,7 +150,7 @@ describe('header and input bar', () => {
   it('the camera button opens the existing receipt-scan flow', async () => {
     const { root } = await renderScreen(AskSpendingScreen, { profile: { categories } });
     await pressText(root, '📷');
-    expect(mockNavigate).toHaveBeenCalledWith('AIAssistant');
+    expect(mockNavigate).toHaveBeenCalledWith('AIAssistant', { startWith: 'camera' });
   });
 
   it('back closes the screen and ✨ starts a new chat', async () => {

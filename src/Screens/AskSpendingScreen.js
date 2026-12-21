@@ -146,7 +146,7 @@ function AskSpendingScreen() {
 
   // The tab bar's + opens Quick Add, which goes straight to the camera and
   // handles a scanned receipt end to end — reuse that rather than a copy.
-  const handleCamera = () => navigation.navigate('AIAssistant');
+  const handleCamera = () => navigation.navigate('AIAssistant', { startWith: 'camera' });
 
   const handleNewChat = () => {
     setMessages([]);

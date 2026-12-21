@@ -26,7 +26,7 @@ beforeEach(() => {
   dataActions.addTransaction.mockImplementation(() => () => Promise.resolve());
   dataActions.addTransactions.mockImplementation(() => () => Promise.resolve());
   parseTransactionFromPrompt.mockResolvedValue({ success: true, transaction: parsed });
-  // The Quick Add screen opens the camera on load; here the person dismisses it to type instead.
+  // Only reached if a test opens the camera; Quick Add no longer opens it on load.
   launchCamera.mockResolvedValue({ didCancel: true });
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 });
