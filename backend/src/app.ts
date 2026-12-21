@@ -5,6 +5,7 @@ import rateLimit from '@fastify/rate-limit';
 import { ZodError } from 'zod';
 import { HttpError } from './errors.js';
 import { cloudLoggerOptions } from './logging.js';
+import { registerDeletionPage } from './account/deletionPage.js';
 import { registerAccountRoutes } from './account/routes.js';
 import { registerAiRoutes } from './ai/routes.js';
 import { registerAllowanceRoutes } from './allowances/routes.js';
@@ -68,6 +69,7 @@ export function buildApp(deps: Services, options: AppOptions = {}) {
   app.register(async (instance) => registerMemberRoutes(instance, deps.members));
   app.register(async (instance) => registerImportRoutes(instance, deps.importer));
   app.register(async (instance) => registerAccountRoutes(instance, deps.account));
+  app.register(async (instance) => registerDeletionPage(instance));
   app.register(async (instance) => registerDashboardRoutes(instance, deps.dashboard));
   app.register(async (instance) => registerAiRoutes(instance, deps.ai));
   return app;
