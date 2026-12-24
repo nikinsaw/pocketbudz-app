@@ -6,9 +6,14 @@ import { dataImported, householdSet, signedIn, signedOut } from '../src/store/sl
 import { act, allText, hasText, pressText, renderScreen, typeInto } from '../jest/renderScreen';
 
 const mockNavigate = jest.fn();
+let mockFocus; // runs the screen's focus effect again, as coming back to it does
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
   useNavigation: () => ({ navigate: mockNavigate, goBack: jest.fn() }),
+  useFocusEffect: (effect) => {
+    mockFocus = effect;
+    jest.requireActual('react').useEffect(effect, [effect]);
+  },
 }));
 
 jest.mock('../src/services/householdApp', () => ({
@@ -44,6 +49,22 @@ beforeEach(() => {
   householdActions.importSoloData.mockImplementation(
     () => () => Promise.resolve({ envelopes: 1, transactions: 2, incomeImported: false, skipped: { envelopes: 0, transactions: 0 } }),
   );
+});
+
+describe('HouseholdScreen member list', () => {
+  it('loads once on opening, and again on coming back from managing members', async () => {
+    const { root } = await renderScreen(HouseholdScreen, { household: { user, current: home } });
+    expect(householdActions.fetchMembers).toHaveBeenCalledTimes(1);
+    await pressText(root, 'Manage members');
+    expect(mockNavigate).toHaveBeenCalledWith('ManageMembers');
+
+    householdActions.fetchMembers.mockImplementation(
+      () => async () => [...members, { membershipId: 'm9', role: 'EARNER', name: 'Meera' }],
+    );
+    await act(async () => { mockFocus(); });
+    expect(householdActions.fetchMembers).toHaveBeenCalledTimes(2);
+    expect(hasText(root, 'Meera')).toBe(true);
+  });
 });
 
 describe('HouseholdScreen in solo mode', () => {

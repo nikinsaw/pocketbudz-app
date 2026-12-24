@@ -23,6 +23,7 @@ function setup({ role = 'OWNER', ...overrides } = {}) {
     onOpenDashboard: jest.fn(),
     onOpenAllowances: jest.fn(),
     onOpenSharing: jest.fn(),
+    onManageMembers: jest.fn(),
     share: jest.fn(async () => ({})),
     busy: false,
     error: '',
@@ -44,6 +45,19 @@ describe('HouseholdStatus allowances', () => {
     const { render } = setup({ role: 'SPENDER' });
     const { root } = await render();
     expect(hasText(root, 'Set allowances')).toBe(false);
+  });
+});
+
+describe('HouseholdStatus managing members', () => {
+  it('is offered to the owner only', async () => {
+    const owner = setup();
+    const { root } = await owner.render();
+    await pressText(root, 'Manage members');
+    expect(owner.props.onManageMembers).toHaveBeenCalledTimes(1);
+    for (const role of ['EARNER', 'SPENDER']) {
+      const { root: other } = await setup({ role }).render();
+      expect(hasText(other, 'Manage members')).toBe(false);
+    }
   });
 });
 

@@ -183,6 +183,42 @@ export function createHouseholdActions({ api, googleAuth }) {
       return api.request(`/households/${current.id}/members`);
     },
 
+    // Owner only (the server enforces it): the three ways to change another member. Each
+    // reloads the budget data in the background, since it changes what is in it.
+    // role: 'EARNER' | 'SPENDER'.
+    changeMemberRole:
+      ({ membershipId, role }) =>
+      async (dispatch, getState) => {
+        const current = getState().household.current;
+        await api.request(`/households/${current.id}/members/${membershipId}/role`, {
+          method: 'PATCH',
+          body: { role },
+        });
+        dispatch(syncData());
+      },
+
+    removeMember:
+      ({ membershipId }) =>
+      async (dispatch, getState) => {
+        const current = getState().household.current;
+        await api.request(`/households/${current.id}/members/${membershipId}`, { method: 'DELETE' });
+        dispatch(syncData());
+      },
+
+    // They become the owner and I become an earner. My new role comes from the reply, so it
+    // is right on this phone even if the reload fails.
+    transferOwnership:
+      ({ membershipId }) =>
+      async (dispatch, getState) => {
+        const current = getState().household.current;
+        const { formerOwnerRole } = await api.request(
+          `/households/${current.id}/members/${membershipId}/make-owner`,
+          { method: 'POST' },
+        );
+        dispatch(householdSet({ ...current, role: formerOwnerRole }));
+        dispatch(syncData());
+      },
+
     // Who is in the household and every allowance set aside in it, for the allowance screen
     // (owners and earners). Amounts are in paise, as the server sends them.
     fetchAllowances: () => async (dispatch, getState) => {

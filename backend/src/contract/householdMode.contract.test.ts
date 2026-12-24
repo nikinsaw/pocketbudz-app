@@ -282,6 +282,52 @@ describe('app <-> server: household mode round trip', () => {
     ).rejects.toThrow(/always see your total/);
   });
 
+  it('members: a role change, a handover and a removal each reach the other phone on its next sync', async () => {
+    const { household, ownerPhone, spenderPhone } = await setup();
+    const ownerId = household.members.find((m) => m.role === 'OWNER')!.id;
+    const otherId = household.members.find((m) => m.role === 'SPENDER')!.id;
+    const role = (phone: typeof ownerPhone) => phone.store.getState().household.current?.role ?? null;
+    await ownerPhone.sync();
+    await spenderPhone.sync();
+    await expect(
+      spenderPhone.do(spenderPhone.householdActions.removeMember({ membershipId: ownerId })),
+    ).rejects.toMatchObject({ status: 403 });
+
+    // Spender -> earner: they can now enter income.
+    await ownerPhone.do(ownerPhone.householdActions.changeMemberRole({ membershipId: otherId, role: 'EARNER' }));
+    await spenderPhone.do(spenderPhone.householdActions.syncHousehold());
+    expect(role(spenderPhone)).toBe('EARNER');
+    await spenderPhone.sync();
+    await spenderPhone.do(spenderPhone.dataActions.setMonthlyIncome(50000));
+    expect(spenderPhone.income()).toBe(50000);
+
+    // Earner -> spender: an ordinary sync notices, and income is gone from the phone.
+    await ownerPhone.do(ownerPhone.householdActions.changeMemberRole({ membershipId: otherId, role: 'SPENDER' }));
+    await expect(spenderPhone.sync()).resolves.toBe(true);
+    expect(role(spenderPhone)).toBe('SPENDER');
+    expect(spenderPhone.store.getState().householdData.income).toBeNull();
+    expect(await prisma.incomeSource.count()).toBe(0);
+
+    // Handover, and back again.
+    await ownerPhone.do(ownerPhone.householdActions.transferOwnership({ membershipId: otherId }));
+    expect(role(ownerPhone)).toBe('EARNER');
+    await spenderPhone.do(spenderPhone.householdActions.syncHousehold());
+    expect(role(spenderPhone)).toBe('OWNER');
+    await spenderPhone.do(spenderPhone.householdActions.transferOwnership({ membershipId: ownerId }));
+    await ownerPhone.do(ownerPhone.householdActions.syncHousehold());
+    expect(role(ownerPhone)).toBe('OWNER');
+
+    // Removal: the next sync takes them out of household mode and clears its data.
+    await ownerPhone.do(ownerPhone.householdActions.removeMember({ membershipId: otherId }));
+    await spenderPhone.sync(); // may join a load already under way from the handover
+    await spenderPhone.sync();
+    expect(role(spenderPhone)).toBeNull();
+    expect(spenderPhone.transactions()).toEqual([]);
+    expect(spenderPhone.store.getState().householdData.loadedFor).toBeNull();
+
+    await ownerPhone.sync(); // let background reloads finish before the server closes
+  });
+
   it('a spender cannot make a shared budget, but can make a personal one', async () => {
     const { spenderPhone } = await setup();
     await spenderPhone.sync();

@@ -18,7 +18,8 @@ export function inviteMessage(householdName, code) {
 }
 
 // What a person sees once they are in a household: who is in it, choose what others
-// see, set allowances (owner and earners), invite others (owner only), leave, sign out.
+// see, set allowances (owner and earners), manage and invite members (owner only), leave,
+// sign out. A new `membersVersion` reloads the member list.
 function HouseholdStatus({
   household,
   fetchMembers,
@@ -28,6 +29,8 @@ function HouseholdStatus({
   onOpenDashboard,
   onOpenAllowances,
   onOpenSharing,
+  onManageMembers,
+  membersVersion = 0,
   busy,
   error,
   importSection = null,
@@ -57,7 +60,7 @@ function HouseholdStatus({
 
   useEffect(() => {
     loadMembers();
-  }, [loadMembers, household.id]);
+  }, [loadMembers, household.id, membersVersion]);
 
   const handleCreateInvite = async () => {
     setInviteBusy(true);
@@ -111,6 +114,11 @@ function HouseholdStatus({
               <Text style={styles.linkLabel}>Try again</Text>
             </BaseButton>
           </View>
+        ) : null}
+        {isOwner ? (
+          <BaseButton onPress={onManageMembers} style={styles.linkButton}>
+            <Text style={styles.linkLabel}>Manage members</Text>
+          </BaseButton>
         ) : null}
       </View>
 

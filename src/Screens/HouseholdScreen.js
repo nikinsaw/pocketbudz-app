@@ -1,8 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, StatusBar, Alert } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useDispatch, useSelector } from 'react-redux';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import CustomHeader from '../Components/Common/CustomHeader';
 import HouseholdIntro from '../Components/Household/HouseholdIntro';
 import HouseholdSetup from '../Components/Household/HouseholdSetup';
@@ -75,6 +75,19 @@ function HouseholdScreen() {
   };
 
   const handleSignIn = () => run(householdActions.signIn());
+
+  // Coming back here (e.g. from managing members) reloads the member list. The first focus
+  // is the screen opening, when HouseholdStatus loads it anyway.
+  const [membersVersion, setMembersVersion] = useState(0);
+  const opened = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (opened.current) {
+        setMembersVersion((v) => v + 1);
+      }
+      opened.current = true;
+    }, []),
+  );
 
   // Stable identity: HouseholdStatus loads members in an effect keyed on this.
   const fetchMembers = useCallback(() => dispatch(householdActions.fetchMembers()), [dispatch]);
@@ -155,6 +168,8 @@ function HouseholdScreen() {
             onOpenDashboard={() => navigation.navigate('HouseholdDashboard')}
             onOpenAllowances={() => navigation.navigate('Allowances')}
             onOpenSharing={() => navigation.navigate('Sharing')}
+            onManageMembers={() => navigation.navigate('ManageMembers')}
+            membersVersion={membersVersion}
             busy={busy}
             error={error}
             importSection={importSection}
