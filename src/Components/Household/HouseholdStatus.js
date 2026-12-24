@@ -17,8 +17,8 @@ export function inviteMessage(householdName, code) {
   );
 }
 
-// What a person sees once they are in a household: who is in it, set allowances (owner and
-// earners), invite others (owner only), leave, sign out.
+// What a person sees once they are in a household: who is in it, choose what others
+// see, set allowances (owner and earners), invite others (owner only), leave, sign out.
 function HouseholdStatus({
   household,
   fetchMembers,
@@ -27,6 +27,7 @@ function HouseholdStatus({
   onSignOut,
   onOpenDashboard,
   onOpenAllowances,
+  onOpenSharing,
   busy,
   error,
   importSection = null,
@@ -112,6 +113,15 @@ function HouseholdStatus({
           </View>
         ) : null}
       </View>
+
+      <Text style={styles.sectionTitle}>Your privacy</Text>
+      <BaseButton onPress={onOpenSharing} style={[styles.card, styles.navRow]}>
+        <View style={styles.roleTexts}>
+          <Text style={styles.roleLabel}>Sharing settings</Text>
+          <Text style={styles.roleDescription}>Choose who sees your personal spending</Text>
+        </View>
+        <Text style={styles.chevron}>{'›'}</Text>
+      </BaseButton>
 
       {isEarner ? (
         <View>

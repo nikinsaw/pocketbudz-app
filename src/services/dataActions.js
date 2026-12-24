@@ -239,6 +239,15 @@ export function createDataActions({ api }) {
       }
     },
 
+    // Household only. What one other member (viewerId: their membership id) sees of my
+    // personal spending. level: 'NONE' | 'TOTAL' | 'FULL'.
+    setSharing:
+      ({ viewerId, level }) =>
+      async (dispatch, getState) => {
+        const ctx = household(getState);
+        await api.request(`${ctx.base}/visibility/${viewerId}`, { method: 'PUT', body: { level } });
+      },
+
     deleteEnvelope: (id) => async (dispatch, getState) => {
       if (!selectIsHousehold(getState())) {
         dispatch(soloDeleteEnvelope(id));

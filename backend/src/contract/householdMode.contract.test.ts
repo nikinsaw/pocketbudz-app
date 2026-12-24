@@ -244,6 +244,44 @@ describe('app <-> server: household mode round trip', () => {
     expect(spenderPhone.income()).toBeNull();
   });
 
+  it('sharing: a change covers later spending only, and full details show personal budgets at once', async () => {
+    const { household, ownerPhone, spenderPhone } = await setup();
+    const id = (role: string) => household.members.find((m) => m.role === role)!.id;
+    const levels = async (phone: typeof ownerPhone) => {
+      const overview = (await phone.do(phone.householdActions.fetchSharing())) as unknown as {
+        members: { membershipId: string; effective: string }[];
+      };
+      return overview.members.map((m) => [m.membershipId, m.effective]);
+    };
+    expect(await levels(spenderPhone)).toEqual([[id('OWNER'), 'TOTAL']]); // the defaults
+    expect(await levels(ownerPhone)).toEqual([[id('SPENDER'), 'NONE']]);
+
+    await spenderPhone.sync();
+    await spenderPhone.do(spenderPhone.dataActions.addEnvelope({ ...groceries, title: 'Pocket money', scope: 'PERSONAL' }));
+    await spenderPhone.do(spenderPhone.dataActions.addTransaction(tx('Before', 100, { category: 'Gadgets' })));
+    await ownerPhone.sync();
+    expect(ownerPhone.envelopes()).toEqual([]);
+
+    await spenderPhone.do(spenderPhone.dataActions.setSharing({ viewerId: id('OWNER'), level: 'FULL' }));
+    expect(await levels(spenderPhone)).toEqual([[id('OWNER'), 'FULL']]);
+    await ownerPhone.sync();
+    expect(ownerPhone.envelopes().map((e) => e.title)).toEqual(['Pocket money']);
+    expect(ownerPhone.transactions()).toEqual([]); // earlier spending is not exposed
+    await spenderPhone.do(spenderPhone.dataActions.addTransaction(tx('After', 200, { category: 'Gadgets' })));
+    await ownerPhone.sync();
+    expect(ownerPhone.transactions().map((t) => t.merchant)).toEqual(['After']);
+
+    await spenderPhone.do(spenderPhone.dataActions.setSharing({ viewerId: id('OWNER'), level: 'TOTAL' }));
+    await spenderPhone.do(spenderPhone.dataActions.addTransaction(tx('Later', 300, { category: 'Gadgets' })));
+    await ownerPhone.sync();
+    expect(ownerPhone.envelopes()).toEqual([]);
+    expect(ownerPhone.transactions().map((t) => t.merchant)).toEqual(['After']); // stays as it was shared
+
+    await expect(
+      spenderPhone.do(spenderPhone.dataActions.setSharing({ viewerId: id('OWNER'), level: 'NONE' })),
+    ).rejects.toThrow(/always see your total/);
+  });
+
   it('a spender cannot make a shared budget, but can make a personal one', async () => {
     const { spenderPhone } = await setup();
     await spenderPhone.sync();
