@@ -176,6 +176,16 @@ export function createHouseholdActions({ api, googleAuth }) {
       return { members, allowances };
     },
 
+    // What each other member can see of my personal spending:
+    // { everyone, members: [{ membershipId, name, role, explicit, effective }] }.
+    fetchSharing: () => async (dispatch, getState) => {
+      const current = getState().household.current;
+      if (!current) {
+        return { everyone: null, members: [] };
+      }
+      return api.request(`/households/${current.id}/visibility`);
+    },
+
     // Owner only (the server enforces it). role: 'EARNER' | 'SPENDER'.
     // Resolves { code, role, expiresAt }.
     createInvite:

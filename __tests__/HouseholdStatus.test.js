@@ -22,6 +22,7 @@ function setup({ role = 'OWNER', ...overrides } = {}) {
     onSignOut: jest.fn(),
     onOpenDashboard: jest.fn(),
     onOpenAllowances: jest.fn(),
+    onOpenSharing: jest.fn(),
     share: jest.fn(async () => ({})),
     busy: false,
     error: '',
@@ -43,6 +44,15 @@ describe('HouseholdStatus allowances', () => {
     const { render } = setup({ role: 'SPENDER' });
     const { root } = await render();
     expect(hasText(root, 'Set allowances')).toBe(false);
+  });
+});
+
+describe('HouseholdStatus sharing', () => {
+  it.each(['OWNER', 'EARNER', 'SPENDER'])('lets the %s open the sharing settings', async (role) => {
+    const { props, render } = setup({ role });
+    const { root } = await render();
+    await pressText(root, 'Sharing settings');
+    expect(props.onOpenSharing).toHaveBeenCalledTimes(1);
   });
 });
 
