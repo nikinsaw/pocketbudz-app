@@ -21,6 +21,7 @@ import ManageCategoriesScreen from './src/Screens/ManageCategoriesScreen';
 import HouseholdScreen from './src/Screens/HouseholdScreen';
 import AccountScreen from './src/Screens/AccountScreen';
 import HouseholdDashboardScreen from './src/Screens/HouseholdDashboardScreen';
+import AllowancesScreen from './src/Screens/AllowancesScreen';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import { Provider as StoreProvider, useSelector } from 'react-redux';
 import { PersistGate } from 'redux-persist/integration/react';
@@ -151,6 +152,7 @@ function RootNavigator() {
       />
       <Stack.Screen name="Household" component={HouseholdScreen} />
       <Stack.Screen name="HouseholdDashboard" component={HouseholdDashboardScreen} />
+      <Stack.Screen name="Allowances" component={AllowancesScreen} />
       <Stack.Screen name="Account" component={AccountScreen} />
     </Stack.Navigator>
   );

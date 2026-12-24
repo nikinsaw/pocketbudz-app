@@ -17,8 +17,8 @@ export function inviteMessage(householdName, code) {
   );
 }
 
-// What a person sees once they are in a household: who is in it, invite others (owner
-// only), leave, sign out.
+// What a person sees once they are in a household: who is in it, set allowances (owner and
+// earners), invite others (owner only), leave, sign out.
 function HouseholdStatus({
   household,
   fetchMembers,
@@ -26,6 +26,7 @@ function HouseholdStatus({
   onLeave,
   onSignOut,
   onOpenDashboard,
+  onOpenAllowances,
   busy,
   error,
   importSection = null,
@@ -34,6 +35,7 @@ function HouseholdStatus({
   const { colors } = useTheme();
   const styles = getStyles(colors);
   const isOwner = household.role === 'OWNER';
+  const isEarner = isOwner || household.role === 'EARNER';
 
   const [members, setMembers] = useState(null); // null = loading
   const [membersError, setMembersError] = useState('');
@@ -110,6 +112,19 @@ function HouseholdStatus({
           </View>
         ) : null}
       </View>
+
+      {isEarner ? (
+        <View>
+          <Text style={styles.sectionTitle}>Allowances</Text>
+          <BaseButton onPress={onOpenAllowances} style={[styles.card, styles.navRow]}>
+            <View style={styles.roleTexts}>
+              <Text style={styles.roleLabel}>Set allowances</Text>
+              <Text style={styles.roleDescription}>Spending money you set aside for spenders each cycle</Text>
+            </View>
+            <Text style={styles.chevron}>{'›'}</Text>
+          </BaseButton>
+        </View>
+      ) : null}
 
       {importSection}
 
@@ -198,6 +213,8 @@ const getStyles = (colors) =>
     memberRole: { color: colors.textMuted, fontSize: 13 },
     roleRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8 },
     radio: { color: colors.gradientStart, fontSize: 22, width: 32 },
+    navRow: { flexDirection: 'row', alignItems: 'center' },
+    chevron: { color: colors.textMuted, fontSize: 24, marginLeft: 12 },
     roleTexts: { flex: 1 },
     roleLabel: { color: colors.text, fontSize: 15, fontWeight: '700' },
     roleDescription: { color: colors.textMuted, fontSize: 12, marginTop: 2 },

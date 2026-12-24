@@ -21,6 +21,7 @@ function setup({ role = 'OWNER', ...overrides } = {}) {
     onLeave: jest.fn(),
     onSignOut: jest.fn(),
     onOpenDashboard: jest.fn(),
+    onOpenAllowances: jest.fn(),
     share: jest.fn(async () => ({})),
     busy: false,
     error: '',
@@ -29,6 +30,21 @@ function setup({ role = 'OWNER', ...overrides } = {}) {
   const Screen = () => <HouseholdStatus {...props} />;
   return { props, render: () => renderScreen(Screen) };
 }
+
+describe('HouseholdStatus allowances', () => {
+  it.each(['OWNER', 'EARNER'])('lets the %s open the allowance screen', async (role) => {
+    const { props, render } = setup({ role });
+    const { root } = await render();
+    await pressText(root, 'Set allowances');
+    expect(props.onOpenAllowances).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not offer it to a spender', async () => {
+    const { render } = setup({ role: 'SPENDER' });
+    const { root } = await render();
+    expect(hasText(root, 'Set allowances')).toBe(false);
+  });
+});
 
 describe('HouseholdStatus members', () => {
   it('shows the household, my role and the members, marking me', async () => {

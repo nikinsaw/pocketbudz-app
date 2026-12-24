@@ -153,6 +153,7 @@ function HouseholdScreen() {
             onLeave={confirmLeave}
             onSignOut={() => run(householdActions.signOut())}
             onOpenDashboard={() => navigation.navigate('HouseholdDashboard')}
+            onOpenAllowances={() => navigation.navigate('Allowances')}
             busy={busy}
             error={error}
             importSection={importSection}

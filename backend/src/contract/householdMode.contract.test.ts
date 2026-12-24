@@ -217,6 +217,33 @@ describe('app <-> server: household mode round trip', () => {
     expect(JSON.stringify(spenderPhone.store.getState().householdData)).not.toContain('9000050'); // never sees household income
   });
 
+  it('allowances: an earner sets, changes and removes one, and the spender sees each change', async () => {
+    const { household, ownerPhone, spenderPhone } = await setup();
+    const spenderId = household.members.find((m) => m.role === 'SPENDER')!.id;
+    const load = () => ownerPhone.do(ownerPhone.householdActions.fetchAllowances()) as unknown as Promise<{
+      members: { membershipId: string; role: string }[];
+      allowances: { toId: string; amount: number; mine: boolean }[];
+    }>;
+
+    const empty = await load();
+    expect(empty.members.find((m) => m.membershipId === spenderId)).toMatchObject({ role: 'SPENDER' });
+    expect(empty.allowances).toEqual([]);
+
+    await ownerPhone.do(ownerPhone.dataActions.setAllowance({ spenderId, amount: 3000 }));
+    await ownerPhone.do(ownerPhone.dataActions.setAllowance({ spenderId, amount: 2500.5 })); // replaces it
+    expect((await load()).allowances).toMatchObject([{ toId: spenderId, amount: 250050, mine: true }]);
+    await spenderPhone.sync();
+    expect(spenderPhone.income()).toBe(2500.5);
+
+    await expect(ownerPhone.do(ownerPhone.dataActions.setAllowance({ spenderId, amount: 0 }))).rejects.toThrow(/between/);
+    await expect(spenderPhone.do(spenderPhone.dataActions.setAllowance({ spenderId, amount: 5 }))).rejects.toMatchObject({ status: 403 });
+
+    await ownerPhone.do(ownerPhone.dataActions.removeAllowance(spenderId));
+    await ownerPhone.do(ownerPhone.dataActions.removeAllowance(spenderId)); // already gone: still fine
+    await spenderPhone.sync();
+    expect(spenderPhone.income()).toBeNull();
+  });
+
   it('a spender cannot make a shared budget, but can make a personal one', async () => {
     const { spenderPhone } = await setup();
     await spenderPhone.sync();

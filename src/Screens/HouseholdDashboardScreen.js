@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -9,7 +9,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useDispatch } from 'react-redux';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import CustomHeader from '../Components/Common/CustomHeader';
 import BaseButton from '../Components/Common/BaseButton';
 import BaseCard from '../Components/Common/BaseCard';
@@ -43,9 +43,13 @@ function HouseholdDashboardScreen() {
     }
   }, [dispatch]);
 
-  useEffect(() => {
-    load().finally(() => setLoading(false));
-  }, [load]);
+  // On open, and again on coming back to it: allowances and members can be changed on the
+  // screens opened from here.
+  useFocusEffect(
+    useCallback(() => {
+      load().finally(() => setLoading(false));
+    }, [load]),
+  );
 
   const handleRefresh = async () => {
     setRefreshing(true);
