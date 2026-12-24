@@ -150,6 +150,62 @@ describe('syncData', () => {
   });
 });
 
+describe('syncData when the owner has changed something about me', () => {
+  const refuse = (status) => () => {
+    throw apiError(status);
+  };
+
+  it('made a spender: picks up the new role and loads as a spender, without income', async () => {
+    const { store, actions, data } = setup({
+      role: 'EARNER',
+      overrides: { 'GET /households/h1/income': refuse(403), 'GET /households': [home('SPENDER')] },
+    });
+    await expect(store.dispatch(actions.syncData())).resolves.toBe(true);
+    expect(store.getState().household.current.role).toBe('SPENDER');
+    expect(data()).toMatchObject({ status: 'ready', income: null, allowanceReceived: 250000 });
+  });
+
+  it('removed: leaves household mode and clears the household’s data from the phone', async () => {
+    let removed = false;
+    const gone = (value) => () => {
+      if (removed) throw apiError(404);
+      return value;
+    };
+    const { store, actions, data } = setup({
+      overrides: {
+        'GET /households/h1': gone({ budgetCycleStartDay: 1 }),
+        'GET /households/h1/transactions?limit=500': gone(serverTransactions),
+        'GET /households': [],
+      },
+    });
+    await store.dispatch(actions.syncData());
+    expect(data().transactions).toHaveLength(1);
+    removed = true;
+    await expect(store.dispatch(actions.syncData())).resolves.toBe(false);
+    expect(store.getState().household.current).toBeNull();
+    expect(store.getState().household.user).toEqual(user); // still signed in
+    expect(data()).toMatchObject({ status: 'idle', transactions: [], income: null });
+  });
+
+  it('refused for another reason: reports it once instead of looping', async () => {
+    const { store, actions, calls, data } = setup({
+      overrides: { 'GET /households/h1/income': refuse(403), 'GET /households': [home('OWNER')] },
+    });
+    await expect(store.dispatch(actions.syncData())).resolves.toBe(false);
+    expect(data().status).toBe('error');
+    expect(calls.filter((c) => c === 'GET /households/h1/income')).toHaveLength(1);
+  });
+
+  it('keeps everything if it cannot find out (went offline meanwhile)', async () => {
+    const { store, actions, data } = setup({
+      overrides: { 'GET /households/h1/income': refuse(403), 'GET /households': refuse(0) },
+    });
+    await expect(store.dispatch(actions.syncData())).resolves.toBe(false);
+    expect(store.getState().household.current).toEqual(home('OWNER'));
+    expect(data().status).toBe('error');
+  });
+});
+
 describe('when the household becomes known', () => {
   it('restore() loads the data at app start', async () => {
     const { store, actions, data } = setup({ overrides: { 'GET /households': [{ id: 'h1', name: 'Home', role: 'OWNER', membershipId: 'm1' }] } });

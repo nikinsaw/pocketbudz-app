@@ -21,6 +21,27 @@ export function createHouseholdActions({ api, googleAuth }) {
     return mine;
   };
 
+  // Everything the data screens need for one member, in the shape of the householdData slice.
+  const loadData = async (current) => {
+    const earner = current.role === 'OWNER' || current.role === 'EARNER';
+    const base = `/households/${current.id}`;
+    const [settings, envelopes, transactions, income, allowances] = await Promise.all([
+      api.request(base),
+      api.request(`${base}/envelopes`),
+      api.request(`${base}/transactions?limit=${TRANSACTION_LIMIT}`),
+      earner ? api.request(`${base}/income`) : null,
+      earner ? null : api.request(`${base}/allowances`),
+    ]);
+    return {
+      loadedFor: current.id,
+      envelopes,
+      transactions,
+      income,
+      allowanceReceived: allowances ? allowances.total : 0,
+      cycleStartDay: settings.budgetCycleStartDay,
+    };
+  };
+
   // Load the household's budget data for the signed-in member (household mode's data
   // source). One shared in-flight load: several screens asking at once hit the server once.
   // Never throws - a failure is recorded in state and the last good data stays on screen.
@@ -34,33 +55,34 @@ export function createHouseholdActions({ api, googleAuth }) {
     if (inFlight) {
       return inFlight;
     }
-    const earner = current.role === 'OWNER' || current.role === 'EARNER';
-    const base = `/households/${current.id}`;
 
     dispatch(syncStarted());
     inFlight = (async () => {
       try {
-        const [settings, envelopes, transactions, income, allowances] = await Promise.all([
-          api.request(base),
-          api.request(`${base}/envelopes`),
-          api.request(`${base}/transactions?limit=${TRANSACTION_LIMIT}`),
-          earner ? api.request(`${base}/income`) : null,
-          earner ? null : api.request(`${base}/allowances`),
-        ]);
+        let data;
+        try {
+          data = await loadData(current);
+        } catch (error) {
+          // Refused: the owner may have changed my role or removed me since this phone last
+          // asked. Find out, then either load again as what I am now, or stop here -
+          // householdSet(null) has already cleared the household's data from the phone.
+          if (error.status !== 403 && error.status !== 404) {
+            throw error;
+          }
+          const mine = await dispatch(syncHousehold());
+          if (!mine) {
+            return false;
+          }
+          if (mine.id !== current.id || mine.role === current.role) {
+            throw error;
+          }
+          data = await loadData(mine);
+        }
         // If they left or switched households while this was loading, drop the result.
         if (getState().household.current?.id !== current.id) {
           return false;
         }
-        dispatch(
-          syncSucceeded({
-            loadedFor: current.id,
-            envelopes,
-            transactions,
-            income,
-            allowanceReceived: allowances ? allowances.total : 0,
-            cycleStartDay: settings.budgetCycleStartDay,
-          }),
-        );
+        dispatch(syncSucceeded(data));
         return true;
       } catch (error) {
         dispatch(syncFailed(describeHouseholdError(error)));
