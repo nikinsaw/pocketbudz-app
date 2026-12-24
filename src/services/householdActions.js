@@ -161,6 +161,21 @@ export function createHouseholdActions({ api, googleAuth }) {
       return api.request(`/households/${current.id}/members`);
     },
 
+    // Who is in the household and every allowance set aside in it, for the allowance screen
+    // (owners and earners). Amounts are in paise, as the server sends them.
+    fetchAllowances: () => async (dispatch, getState) => {
+      const current = getState().household.current;
+      if (!current) {
+        return { members: [], allowances: [] };
+      }
+      const base = `/households/${current.id}`;
+      const [members, { allowances }] = await Promise.all([
+        api.request(`${base}/members`),
+        api.request(`${base}/allowances`),
+      ]);
+      return { members, allowances };
+    },
+
     // Owner only (the server enforces it). role: 'EARNER' | 'SPENDER'.
     // Resolves { code, role, expiresAt }.
     createInvite:

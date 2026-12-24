@@ -4,9 +4,14 @@ import { householdActions } from '../src/services/householdApp';
 import { act, allText, hasText, pressText, renderScreen } from '../jest/renderScreen';
 
 const mockNavigate = jest.fn();
+let mockFocus; // runs the screen's focus effect again, as coming back to it does
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
   useNavigation: () => ({ navigate: mockNavigate, goBack: jest.fn() }),
+  useFocusEffect: (effect) => {
+    mockFocus = effect;
+    jest.requireActual('react').useEffect(effect, [effect]);
+  },
 }));
 jest.mock('../src/services/householdApp', () => ({
   householdActions: { fetchDashboard: jest.fn() },
@@ -129,6 +134,13 @@ describe('HouseholdDashboardScreen states', () => {
     await act(async () => { await refresh.props.onRefresh(); });
     expect(hasText(root, 'internet connection')).toBe(true);
     expect(hasText(root, '₹57,000')).toBe(true);
+  });
+
+  it('loads again when coming back to it, e.g. after changing an allowance', async () => {
+    const { root } = await renderScreen(HouseholdDashboardScreen, account('OWNER'));
+    serve({ ...earnerData, allowances: { given: 450000, total: 450000 } });
+    await act(async () => { mockFocus(); });
+    expect(hasText(root, '₹4,500 set aside for spenders each cycle')).toBe(true);
   });
 
   it('refreshes on pull-down', async () => {

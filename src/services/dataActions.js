@@ -215,6 +215,30 @@ export function createDataActions({ api }) {
         dispatch(envelopeSaved(saved));
       },
 
+    // Household only. What the signed-in earner sets aside for a spender each cycle;
+    // setting it again replaces the amount. spenderId is the spender's membership id.
+    setAllowance:
+      ({ spenderId, amount }) =>
+      async (dispatch, getState) => {
+        const ctx = household(getState);
+        await api.request(`${ctx.base}/allowances/${spenderId}`, {
+          method: 'PUT',
+          body: { amount: paiseOf(amount) },
+        });
+      },
+
+    removeAllowance: (spenderId) => async (dispatch, getState) => {
+      const ctx = household(getState);
+      try {
+        await api.request(`${ctx.base}/allowances/${spenderId}`, { method: 'DELETE' });
+      } catch (error) {
+        // Already gone (e.g. an earlier attempt whose reply was lost): that is what was asked.
+        if (error.status !== 404) {
+          throw error;
+        }
+      }
+    },
+
     deleteEnvelope: (id) => async (dispatch, getState) => {
       if (!selectIsHousehold(getState())) {
         dispatch(soloDeleteEnvelope(id));
